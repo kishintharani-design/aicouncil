@@ -1,0 +1,80 @@
+<!doctype html>
+<html data-theme="dark" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arena — AI Council</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+</head>
+<body>
+  <div class="arena-shell">
+    <header class="topbar">
+      <a class="brand" href="/" style="text-decoration:none;color:inherit;">
+        <span class="dot"></span>Council
+      </a>
+      <div class="spacer"></div>
+      <a class="ghost" href="/" style="padding:7px 12px;border-radius:8px;color:var(--text-dim);">← Back to chat</a>
+    </header>
+
+    <div class="arena-main">
+      <div class="arena-head">
+        <h1>Arena</h1>
+        <p class="lede">Pit your brains against each other. <strong>Pro feature</strong> — leaderboard persisted across rounds.</p>
+      </div>
+
+      <div id="pro-gate" class="error-banner" hidden style="background:rgba(255,200,87,0.10);color:var(--yellow);border-left:2px solid var(--yellow);">
+        <strong>⚷ Pro required.</strong> Arena is locked behind the Pro license. Activate one in <a href="/settings">Settings → License</a> or set <code>AICOUNCIL_LICENSE_BYPASS=true</code>.
+      </div>
+
+      <!-- Game setup -->
+      <section class="arena-setup">
+        <h2>Pick a game</h2>
+        <div class="game-grid" id="game-grid"></div>
+
+        <div class="arena-controls" hidden id="arena-controls">
+          <div class="control-row">
+            <label>Difficulty</label>
+            <select id="difficulty-select">
+              <option value="easy">Easy</option>
+              <option value="medium" selected>Medium</option>
+              <option value="hard">Hard</option>
+            </select>
+          </div>
+          <div class="control-row">
+            <label>Competitors</label>
+            <div class="brain-strip" id="arena-brain-strip"></div>
+          </div>
+          <div class="control-row">
+            <span class="spacer"></span>
+            <button class="primary" id="play-btn">Start round →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live round -->
+      <section id="round-section" hidden>
+        <h2>Round</h2>
+        <div id="challenge-prompt" class="challenge-prompt"></div>
+        <div class="responses" id="arena-responses"></div>
+        <div id="round-result" hidden class="round-result"></div>
+      </section>
+
+      <!-- Leaderboard -->
+      <section>
+        <h2>Leaderboard</h2>
+        <div class="lb-tabs" id="lb-tabs">
+          <button class="active" data-game="">All games</button>
+          <button data-game="riddle">Riddle</button>
+          <button data-game="trivia">Trivia</button>
+          <button data-game="speed_math">Speed Math</button>
+        </div>
+        <div id="leaderboard" class="leaderboard"></div>
+      </section>
+    </div>
+  </div>
+
+  <script src="/static/arena.js"></script>
+</body>
+</html>

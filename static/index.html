@@ -1,0 +1,181 @@
+<!doctype html>
+<html data-theme="dark" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Council</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+</head>
+<body>
+  <div class="app" id="app">
+
+    <!-- Onboarding overlay shown when no keys configured -->
+    <div class="onboarding" id="onboarding" hidden>
+      <div class="onboarding-card">
+        <div class="brand-large"><span class="dot"></span>AI Council</div>
+        <h1>A council of brains, on your machine.</h1>
+        <p class="lede">Plug in your API keys and convene up to 10 LLMs in 12 modes — Ask, Vote, Debate, Cross-examine, Red Team, Tournament, Witness Stand, Research, and more. Local-first. Your keys, your data, your machine.</p>
+        <ul class="feature-list">
+          <li><strong>12 modes</strong>structured reasoning, not just chat</li>
+          <li><strong>10 brains</strong>6 fixed + 4 custom slots</li>
+          <li><strong>Roles & profiles</strong>cast each AI as a specialist</li>
+          <li><strong>Live cost</strong>token + USD per query, per session</li>
+          <li><strong>Persistent</strong>full history, search, fork</li>
+          <li><strong>Multi-modal</strong>image + document attachments</li>
+        </ul>
+        <a href="/settings" class="onboard-cta">Get started →</a>
+        <p class="hint">Keys live at <code>~/.aicouncil/keys.json</code> (chmod 600). Nothing is uploaded.</p>
+      </div>
+    </div>
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-head">
+        <div class="brand"><span class="dot"></span>Council</div>
+        <button class="icon-btn" id="new-session-btn" title="New session (⌘N)">＋</button>
+      </div>
+      <div class="sidebar-search">
+        <input id="session-search" placeholder="Search history…">
+      </div>
+      <div class="session-list" id="session-list"></div>
+      <div class="sidebar-foot">
+        <div class="usage-meter">
+          <div><span>Sessions</span> <strong id="stat-sessions">—</strong></div>
+          <div><span>Cost</span> <strong id="stat-cost">—</strong></div>
+        </div>
+        <a class="settings-link" href="/settings">⚙ Settings</a>
+      </div>
+    </aside>
+
+    <!-- Main content -->
+    <div class="content">
+      <header class="topbar">
+        <button class="icon-btn ghost" id="toggle-sidebar" title="Toggle sidebar">☰</button>
+        <div class="spacer"></div>
+        <div class="meter" id="session-cost" title="Current session cost">$0.000</div>
+        <a class="ghost" href="/arena" style="padding:7px 12px;border-radius:8px;color:var(--text-dim);text-decoration:none;" title="AI Arena — head-to-head games">⚔ Arena</a>
+        <button class="kbd-btn" id="cmd-btn" title="Command palette (⌘K)">⌘K</button>
+        <button class="ghost" id="export-btn" title="Export latest turn (⌘E)">Export</button>
+      </header>
+
+      <main class="main">
+        <div class="main-inner">
+
+          <!-- Hero state when no conversation yet -->
+          <div class="hero" id="hero">
+            <div class="brand-large" style="margin-bottom:18px"><span class="dot"></span>Council</div>
+            <h1>What does the council think?</h1>
+            <p class="sub">Pick a mode. Pick your brains. Drop in a question.</p>
+          </div>
+
+          <!-- Conversation feed -->
+          <div class="feed" id="feed"></div>
+
+          <!-- Composer (sticky bottom) -->
+          <div class="composer-shell">
+            <div class="composer" id="composer">
+              <textarea id="prompt"
+                placeholder="Ask anything… (⌘↵ to send · drag files to attach)"></textarea>
+              <div class="attachments-row" id="attachments-row" hidden></div>
+              <div class="composer-bar">
+                <div class="mode-picker" id="mode-picker">
+                  <span class="label" id="mode-label">Ask</span>
+                  <span class="caret">▾</span>
+                  <div class="mode-menu" id="mode-menu" hidden></div>
+                </div>
+                <div class="brain-strip" id="brain-row"></div>
+                <div class="spacer"></div>
+                <input type="file" id="file-input" multiple hidden
+                       accept="image/png,image/jpeg,image/jpg,image/webp,image/gif,application/pdf,.pdf,.txt,.md,.markdown,.json,.csv,.tsv,.py,.js,.ts,.tsx,.jsx,.go,.rs,.java,.c,.cpp,.h,.html,.css,.sql,.yml,.yaml,.toml,.log,.env">
+                <button class="icon-btn" id="attach-btn" title="Attach files">📎</button>
+                <button class="icon-btn" id="roles-btn" title="Assign roles">⚐</button>
+                <button class="icon-btn" id="templates-btn" title="Templates (⌘T)">＋</button>
+                <button class="stop-btn" id="stop-btn" hidden title="Stop">■</button>
+                <button class="send-btn" id="send-btn" title="Send (⌘↵)">↑</button>
+              </div>
+              <div class="drop-overlay" id="drop-overlay">
+                <div class="drop-overlay-inner">
+                  <div class="drop-icon">⤓</div>
+                  <div>Drop files to attach</div>
+                  <div class="drop-hint">Images go to vision-capable brains. Documents to all.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Roles modal -->
+  <div class="modal" id="roles-modal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h3>Assign agent roles</h3>
+        <button class="icon-btn" data-close>×</button>
+      </div>
+      <div class="modal-body">
+        <p class="lede" style="margin:0 0 8px;color:var(--text-dim);font-size:13px;">Roles are job assignments — they shape behavior for THIS query. Distinct from <a href="/settings">profiles</a> (always-on personas).</p>
+        <div id="roles-assignments"></div>
+      </div>
+      <div class="modal-foot">
+        <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-dim);margin-right:auto;">
+          <input type="checkbox" id="roles-default" style="width:auto;">
+          Save as default
+        </label>
+        <button data-close>Cancel</button>
+        <button class="primary" id="roles-apply">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Templates drawer -->
+  <div class="drawer" id="templates-drawer" hidden>
+    <div class="drawer-backdrop" data-close></div>
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <h3>Templates</h3>
+        <button class="icon-btn" data-close>×</button>
+      </div>
+      <input class="drawer-search" id="template-filter" placeholder="Filter templates…">
+      <div class="template-grid" id="template-grid"></div>
+    </div>
+  </div>
+
+  <!-- Template fill modal -->
+  <div class="modal" id="template-modal" hidden>
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h3 id="template-title">Template</h3>
+        <button class="icon-btn" data-close>×</button>
+      </div>
+      <div class="modal-body" id="template-fields"></div>
+      <div class="modal-foot">
+        <button data-close>Cancel</button>
+        <button class="primary" id="template-apply">Use template</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Command palette -->
+  <div class="palette" id="palette" hidden>
+    <div class="palette-backdrop" data-close></div>
+    <div class="palette-panel">
+      <input id="palette-input" placeholder="Type a command, mode, template, or session…" autocomplete="off">
+      <div class="palette-results" id="palette-results"></div>
+      <div class="palette-foot">
+        <span><span class="kbd">↑↓</span> navigate</span>
+        <span><span class="kbd">↵</span> run</span>
+        <span><span class="kbd">esc</span> close</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
