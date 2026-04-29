@@ -1,4 +1,4 @@
-// Arena — head-to-head AI games with leaderboard
+// Arena — head-to-head AI games with leaderboard + user-defined challenges
 
 const $ = (q, r = document) => r.querySelector(q);
 const $$ = (q, r = document) => Array.from(r.querySelectorAll(q));
@@ -9,8 +9,11 @@ const state = {
   selectedGame: null,
   selectedBrains: new Set(),
   difficulty: "medium",
+  source: "builtin",       // "builtin" | "mix" | "user"
+  customMode: false,       // true when "Custom (one-shot)" tile is picked
+  bank: [],                // user_challenges from server
   currentChallenge: null,
-  responseRefs: {},  // brain_id -> {body, raw, header}
+  responseRefs: {},
   abortController: null,
 };
 
@@ -44,7 +47,6 @@ function renderMarkdown(text) {
 }
 
 async function boot() {
-  // Load meta + games + leaderboard
   const [m, g] = await Promise.all([
     fetch("/api/meta").then(r => r.json()),
     fetch("/api/arena/games").then(r => r.json()),
@@ -53,7 +55,6 @@ async function boot() {
   state.games = g.games || [];
   document.documentElement.setAttribute("data-theme", m.prefs?.theme || "dark");
 
-  // Pro gate
   if (!m.license?.dev_bypass && m.license?.tier !== "pro") {
     $("#pro-gate").hidden = false;
   }
@@ -61,6 +62,7 @@ async function boot() {
   renderGames();
   renderBrains();
   loadLeaderboard("");
+  loadBank();
   bindEvents();
 }
 
@@ -78,10 +80,21 @@ function renderGames() {
     card.onclick = () => selectGame(g.id);
     c.appendChild(card);
   }
+  // Add a 4th "Custom" tile for one-shot ad-hoc challenges
+  const custom = document.createElement("div");
+  custom.className = "game-card";
+  custom.dataset.gameId = "__custom";
+  custom.innerHTML = `
+    <div class="name">＋ Custom</div>
+    <div class="desc">Paste your own prompt + accepted answers. One-shot, not saved.</div>
+  `;
+  custom.onclick = () => openCustomModal();
+  c.appendChild(custom);
 }
 
 function selectGame(id) {
   state.selectedGame = id;
+  state.customMode = false;
   $$("#game-grid .game-card").forEach(c => {
     c.classList.toggle("selected", c.dataset.gameId === id);
   });
@@ -135,6 +148,143 @@ function renderBrains() {
 }
 
 // ---------------------------------------------------------------------------
+// Bank
+// ---------------------------------------------------------------------------
+async function loadBank() {
+  const r = await fetch("/api/arena/challenges");
+  const data = await r.json();
+  state.bank = data.challenges || [];
+  const cnt = state.bank.length;
+  const cntEl = $("#bank-count");
+  if (cntEl) cntEl.textContent = cnt ? `(${cnt})` : "";
+}
+
+function openBankModal() {
+  $("#bank-modal").hidden = false;
+  $("#bank-form").hidden = true;
+  renderBankList();
+}
+
+function renderBankList() {
+  const filter = $("#bank-filter").value;
+  const items = filter ? state.bank.filter(b => b.game_type === filter) : state.bank;
+  const c = $("#bank-list");
+  if (!items.length) {
+    c.innerHTML = `<div style="padding:30px;text-align:center;color:var(--text-faint);font-size:13px;">
+      No challenges yet. Click <strong>＋ Add challenge</strong> above to create one.
+    </div>`;
+    return;
+  }
+  c.innerHTML = "";
+  for (const ch of items) {
+    const row = document.createElement("div");
+    row.className = "bank-row";
+    const answers = (ch.accepted_answers || []).slice(0, 3).join(", ");
+    const moreCount = Math.max(0, (ch.accepted_answers || []).length - 3);
+    row.innerHTML = `
+      <div class="type-pill">${escapeHtml(ch.game_type.replace("_", " "))}</div>
+      <div class="body">
+        <div class="prompt">${escapeHtml(ch.prompt)}</div>
+        <div class="meta">${escapeHtml(ch.difficulty || "medium")} · used ${ch.times_used || 0}×</div>
+        <div class="answers">${escapeHtml(answers)}${moreCount ? ` · +${moreCount} more` : ""}</div>
+      </div>
+      <div class="actions">
+        <button class="delete-btn" data-id="${ch.id}" title="Delete">×</button>
+      </div>
+    `;
+    row.querySelector(".delete-btn").onclick = () => deleteBankItem(ch.id);
+    c.appendChild(row);
+  }
+}
+
+function openBankForm() {
+  $("#bank-form").hidden = false;
+  $("#bank-prompt").value = "";
+  $("#bank-answers").value = "";
+  $("#bank-type").value = "riddle";
+  $("#bank-difficulty").value = "medium";
+  $("#bank-prompt").focus();
+}
+
+async function saveBankItem() {
+  const payload = {
+    game_type: $("#bank-type").value,
+    prompt: $("#bank-prompt").value.trim(),
+    accepted_answers: $("#bank-answers").value.split("\n")
+      .map(s => s.trim()).filter(Boolean),
+    difficulty: $("#bank-difficulty").value,
+  };
+  if (!payload.prompt) { toast("Prompt is required", "error"); return; }
+  if (!payload.accepted_answers.length) {
+    toast("At least one accepted answer is required", "error");
+    return;
+  }
+  try {
+    const r = await fetch("/api/arena/challenges", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json();
+    if (!r.ok) {
+      toast(data.detail || "Save failed", "error");
+      return;
+    }
+    state.bank = data.challenges || state.bank;
+    toast("Saved");
+    $("#bank-form").hidden = true;
+    renderBankList();
+    loadBank();  // refresh count
+  } catch (e) {
+    toast(`Save failed: ${e.message}`, "error");
+  }
+}
+
+async function deleteBankItem(id) {
+  if (!confirm("Delete this challenge?")) return;
+  const r = await fetch(`/api/arena/challenges/${id}`, { method: "DELETE" });
+  const data = await r.json();
+  if (!r.ok) { toast(data.detail || "Delete failed", "error"); return; }
+  state.bank = data.challenges || [];
+  toast("Deleted");
+  renderBankList();
+  loadBank();
+}
+
+// ---------------------------------------------------------------------------
+// Custom one-shot
+// ---------------------------------------------------------------------------
+function openCustomModal() {
+  $$("#game-grid .game-card").forEach(c => {
+    c.classList.toggle("selected", c.dataset.gameId === "__custom");
+  });
+  $("#custom-modal").hidden = false;
+  $("#custom-prompt").value = "";
+  $("#custom-answers").value = "";
+  $("#custom-type").value = "riddle";
+  $("#custom-prompt").focus();
+}
+
+async function runCustomRound() {
+  const adHoc = {
+    game_type: $("#custom-type").value,
+    prompt: $("#custom-prompt").value.trim(),
+    accepted_answers: $("#custom-answers").value.split("\n")
+      .map(s => s.trim()).filter(Boolean),
+    difficulty: "medium",
+  };
+  if (!adHoc.prompt) { toast("Prompt required", "error"); return; }
+  if (!adHoc.accepted_answers.length) {
+    toast("At least one accepted answer required", "error");
+    return;
+  }
+  if (state.selectedBrains.size < 1) {
+    toast("Pick at least one brain", "error"); return;
+  }
+  $("#custom-modal").hidden = true;
+  await runRound({ adHoc });
+}
+
+// ---------------------------------------------------------------------------
 // Round
 // ---------------------------------------------------------------------------
 async function startRound() {
@@ -142,7 +292,10 @@ async function startRound() {
   if (state.selectedBrains.size < 1) {
     toast("Pick at least one competitor", "error"); return;
   }
+  await runRound({});
+}
 
+async function runRound({ adHoc = null }) {
   const playBtn = $("#play-btn");
   playBtn.disabled = true; playBtn.textContent = "Loading…";
 
@@ -154,13 +307,17 @@ async function startRound() {
 
   state.abortController = new AbortController();
   try {
+    const body = {
+      game_type: adHoc ? adHoc.game_type : state.selectedGame,
+      difficulty: $("#difficulty-select").value,
+      brains: [...state.selectedBrains],
+      source: state.source,
+    };
+    if (adHoc) body.ad_hoc = adHoc;
+
     const resp = await fetch("/api/arena/play", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        game_type: state.selectedGame,
-        difficulty: $("#difficulty-select").value,
-        brains: [...state.selectedBrains],
-      }),
+      body: JSON.stringify(body),
       signal: state.abortController.signal,
     });
     if (!resp.ok) {
@@ -208,7 +365,6 @@ function handleEvent(ev) {
         <span class="difficulty">${escapeHtml(ev.game_type)} · ${escapeHtml(ev.difficulty)}</span>
         ${escapeHtml(ev.prompt)}
       `;
-      // create response slot for each brain
       const grid = $("#arena-responses");
       grid.innerHTML = "";
       for (const b of ev.brains) {
@@ -358,11 +514,40 @@ function renderLeaderboard(rows) {
 function bindEvents() {
   $("#play-btn").onclick = startRound;
   $("#difficulty-select").onchange = (e) => state.difficulty = e.target.value;
+
   $$("#lb-tabs button").forEach(btn => {
     btn.onclick = () => {
       $$("#lb-tabs button").forEach(b => b.classList.toggle("active", b === btn));
       loadLeaderboard(btn.dataset.game);
     };
+  });
+
+  // Source toggle
+  $$("#source-toggle button").forEach(btn => {
+    btn.onclick = () => {
+      $$("#source-toggle button").forEach(b => b.classList.toggle("active", b === btn));
+      state.source = btn.dataset.src;
+    };
+  });
+
+  // Bank
+  $("#open-bank-btn").onclick = openBankModal;
+  $("#bank-add-new").onclick = openBankForm;
+  $("#bank-cancel").onclick = () => $("#bank-form").hidden = true;
+  $("#bank-save").onclick = saveBankItem;
+  $("#bank-filter").onchange = renderBankList;
+
+  // Custom one-shot
+  $("#custom-run").onclick = runCustomRound;
+
+  // Generic close handlers
+  document.body.addEventListener("click", e => {
+    if (e.target.matches("[data-close]")) {
+      e.target.closest(".modal").hidden = true;
+    }
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") $$(".modal:not([hidden])").forEach(m => m.hidden = true);
   });
 }
 

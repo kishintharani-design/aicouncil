@@ -286,13 +286,86 @@ def list_games() -> list[dict]:
     ]
 
 
-def new_challenge(game_type: str, difficulty: str | None = None) -> Challenge:
+def new_challenge(game_type: str, difficulty: str | None = None,
+                   user_pool: list[dict] | None = None,
+                   source: str = "builtin") -> Challenge:
+    """Build a new challenge.
+
+    `source` controls where the challenge comes from:
+      - "builtin" — only the curated/generated pool
+      - "user"    — only the user_pool (must be non-empty for the type)
+      - "mix"     — random pick from user_pool ∪ builtin (50/50 if both)
+
+    `user_pool` is a list of rows from db.list_user_challenges() filtered to
+    this game_type (and optionally difficulty by the caller).
+    """
     if game_type not in GAMES:
         raise ValueError(f"Unknown game: {game_type}")
+
+    user_pool = list(user_pool or [])
+    if difficulty:
+        user_pool = [c for c in user_pool if c.get("difficulty") == difficulty]
+
+    use_user = False
+    if source == "user":
+        if not user_pool:
+            raise ValueError(
+                f"No user-saved {game_type} challenges. Add one in the Arena, "
+                f"or switch source back to Built-in / Mix."
+            )
+        use_user = True
+    elif source == "mix" and user_pool:
+        # Bias slightly toward user content so people see their own stuff.
+        use_user = random.random() < 0.6
+
+    if use_user:
+        c = random.choice(user_pool)
+        return Challenge(
+            id=f"user_{c['id']}",
+            game_type=game_type,
+            prompt=c["prompt"],
+            expected=[a.lower() for a in (c.get("accepted_answers") or [])],
+            difficulty=c.get("difficulty", "medium"),
+            explanation=c.get("explanation", ""),
+            answer_format=(
+                c.get("answer_format")
+                or _default_answer_format(game_type)
+            ),
+            extra={"source": "user", "user_challenge_id": c["id"]},
+        )
+
+    # Fall back to built-in factory
     factory = GAMES[game_type]["factory"]
     if game_type == "speed_math":
         return factory(difficulty or "medium")
     return factory(difficulty)
+
+
+def _default_answer_format(game_type: str) -> str:
+    if game_type == "speed_math":
+        return "Reply with ONLY the integer answer. No commas, no units, no explanation."
+    return "Answer in 1-5 words. No explanation, no preamble. Just the answer."
+
+
+def custom_challenge(prompt: str, accepted_answers: list[str],
+                      game_type: str = "riddle",
+                      difficulty: str = "medium",
+                      answer_format: str = "") -> Challenge:
+    """Build a one-shot ad-hoc Challenge from raw user input. Not persisted."""
+    cleaned = [a.strip() for a in (accepted_answers or []) if a.strip()]
+    if not prompt.strip():
+        raise ValueError("Prompt is required")
+    if not cleaned:
+        raise ValueError("At least one accepted answer is required")
+    return Challenge(
+        id=f"adhoc_{abs(hash(prompt)) % 1_000_000}",
+        game_type=game_type,
+        prompt=prompt.strip(),
+        expected=[a.lower() for a in cleaned],
+        difficulty=difficulty,
+        answer_format=answer_format or _default_answer_format(game_type),
+        extra={"source": "ad_hoc"},
+    )
 
 
 # ---------------------------------------------------------------------------

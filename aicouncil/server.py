@@ -566,12 +566,33 @@ async def arena_games():
     return {"games": games.list_games()}
 
 
+class AdHocChallenge(BaseModel):
+    prompt: str
+    accepted_answers: list[str]
+    game_type: str = "riddle"  # which scoring rules to apply
+    difficulty: str = "medium"
+    answer_format: str = ""
+
+
 class ArenaPlayRequest(BaseModel):
     game_type: str
     difficulty: str = "medium"
     brains: list[str] = Field(default_factory=list)
-    judge_id: str | None = None  # currently unused; reserved for future
-    challenge_id: str | None = None  # if set, replay an existing challenge
+    judge_id: str | None = None
+    challenge_id: str | None = None
+    # New: where to draw the challenge from
+    source: str = "builtin"  # "builtin" | "user" | "mix"
+    # New: ad-hoc one-shot custom challenge (overrides source if provided)
+    ad_hoc: AdHocChallenge | None = None
+
+
+class UserChallengeSave(BaseModel):
+    game_type: str  # "riddle" | "trivia" | "speed_math"
+    prompt: str
+    accepted_answers: list[str]
+    difficulty: str = "medium"
+    answer_format: str = ""
+    explanation: str = ""
 
 
 def _arena_sse(event: dict) -> bytes:
@@ -583,12 +604,45 @@ async def arena_play(req: ArenaPlayRequest):
     if not license_mod.is_pro():
         raise HTTPException(402, "Arena is a Pro feature. "
                                   "Activate a license in Settings → License.")
-    if req.game_type not in games.GAMES:
-        raise HTTPException(400, f"Unknown game: {req.game_type}")
     if not req.brains:
         raise HTTPException(400, "Pick at least one brain.")
 
-    challenge = games.new_challenge(req.game_type, req.difficulty)
+    # Build the challenge — three paths:
+    #   1. ad-hoc: user provided prompt + answers in this request, one-shot
+    #   2. user pool: pick from saved user challenges
+    #   3. mix: random user-or-builtin
+    #   4. builtin (default): curated/generated pool
+    if req.ad_hoc:
+        try:
+            challenge = games.custom_challenge(
+                prompt=req.ad_hoc.prompt,
+                accepted_answers=req.ad_hoc.accepted_answers,
+                game_type=req.ad_hoc.game_type,
+                difficulty=req.ad_hoc.difficulty,
+                answer_format=req.ad_hoc.answer_format,
+            )
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+    else:
+        if req.game_type not in games.GAMES:
+            raise HTTPException(400, f"Unknown game: {req.game_type}")
+        user_pool = []
+        if req.source in ("user", "mix"):
+            user_pool = db.list_user_challenges(game_type=req.game_type)
+        try:
+            challenge = games.new_challenge(
+                req.game_type, req.difficulty,
+                user_pool=user_pool, source=req.source,
+            )
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        # Bump the use counter so the user sees their challenges getting played
+        if challenge.id.startswith("user_"):
+            try:
+                cid = int(challenge.id.split("_", 1)[1])
+                db.increment_user_challenge_uses(cid)
+            except (ValueError, IndexError):
+                pass
     specs, missing = _resolve_specs(req.brains, {})
     if not specs:
         raise HTTPException(400, "No usable brains selected.")
@@ -697,6 +751,42 @@ async def arena_play(req: ArenaPlayRequest):
 async def arena_leaderboard(game_type: str | None = None):
     return {"leaderboard": db.arena_leaderboard(game_type=game_type),
             "filtered_by": game_type}
+
+
+# ---------------------------------------------------------------------------
+# Arena: user-defined challenges (Pro)
+# ---------------------------------------------------------------------------
+@app.get("/api/arena/challenges")
+async def list_arena_challenges(game_type: str | None = None):
+    return {"challenges": db.list_user_challenges(game_type=game_type)}
+
+
+@app.post("/api/arena/challenges")
+async def save_arena_challenge(payload: UserChallengeSave):
+    if not license_mod.is_pro():
+        raise HTTPException(402, "Custom challenges are a Pro feature. "
+                                  "Activate a license in Settings → License.")
+    try:
+        cid = db.save_user_challenge(
+            game_type=payload.game_type,
+            prompt=payload.prompt,
+            accepted_answers=payload.accepted_answers,
+            difficulty=payload.difficulty,
+            answer_format=payload.answer_format,
+            explanation=payload.explanation,
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "id": cid,
+            "challenges": db.list_user_challenges()}
+
+
+@app.delete("/api/arena/challenges/{challenge_id}")
+async def delete_arena_challenge(challenge_id: int):
+    if not license_mod.is_pro():
+        raise HTTPException(402, "Pro required to manage custom challenges.")
+    db.delete_user_challenge(challenge_id)
+    return {"ok": True, "challenges": db.list_user_challenges()}
 
 
 @app.get("/api/arena/recent")

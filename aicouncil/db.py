@@ -70,6 +70,19 @@ CREATE TABLE IF NOT EXISTS game_results (
 CREATE INDEX IF NOT EXISTS idx_game_results_brain ON game_results(brain_id);
 CREATE INDEX IF NOT EXISTS idx_game_results_type ON game_results(game_type);
 CREATE INDEX IF NOT EXISTS idx_game_results_created ON game_results(created_at);
+
+CREATE TABLE IF NOT EXISTS user_challenges (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at INTEGER NOT NULL,
+    game_type TEXT NOT NULL,           -- 'riddle' | 'trivia' | 'speed_math'
+    prompt TEXT NOT NULL,
+    accepted_answers TEXT NOT NULL,    -- JSON array of strings
+    difficulty TEXT DEFAULT 'medium',
+    answer_format TEXT,                -- override; falls back to type default
+    explanation TEXT,
+    times_used INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_user_challenges_type ON user_challenges(game_type);
 """
 
 
@@ -265,6 +278,66 @@ def arena_leaderboard(game_type: str | None = None) -> list[dict]:
             args,
         ).fetchall()
         return [dict(r) for r in rows]
+
+
+def save_user_challenge(*, game_type: str, prompt: str,
+                          accepted_answers: list[str],
+                          difficulty: str = "medium",
+                          answer_format: str = "",
+                          explanation: str = "") -> int:
+    if game_type not in ("riddle", "trivia", "speed_math"):
+        raise ValueError(f"Unknown game type: {game_type}")
+    if not prompt.strip():
+        raise ValueError("Prompt cannot be empty")
+    cleaned = [a.strip() for a in (accepted_answers or []) if a.strip()]
+    if not cleaned:
+        raise ValueError("At least one accepted answer is required")
+    t = now_ms()
+    with conn() as c:
+        cur = c.execute(
+            """INSERT INTO user_challenges
+               (created_at, game_type, prompt, accepted_answers,
+                difficulty, answer_format, explanation)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (t, game_type, prompt.strip(), json.dumps(cleaned),
+             difficulty, answer_format, explanation),
+        )
+        return cur.lastrowid
+
+
+def list_user_challenges(game_type: str | None = None) -> list[dict]:
+    where = ""
+    args: list = []
+    if game_type:
+        where = "WHERE game_type = ?"
+        args = [game_type]
+    with conn() as c:
+        rows = c.execute(
+            f"SELECT * FROM user_challenges {where} ORDER BY created_at DESC",
+            args,
+        ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            try:
+                d["accepted_answers"] = json.loads(d["accepted_answers"])
+            except json.JSONDecodeError:
+                d["accepted_answers"] = []
+            out.append(d)
+        return out
+
+
+def delete_user_challenge(challenge_id: int) -> None:
+    with conn() as c:
+        c.execute("DELETE FROM user_challenges WHERE id = ?", (challenge_id,))
+
+
+def increment_user_challenge_uses(challenge_id: int) -> None:
+    with conn() as c:
+        c.execute(
+            "UPDATE user_challenges SET times_used = times_used + 1 WHERE id = ?",
+            (challenge_id,),
+        )
 
 
 def arena_recent(limit: int = 20) -> list[dict]:

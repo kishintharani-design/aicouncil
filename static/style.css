@@ -1730,6 +1730,87 @@ code {
   font-family: var(--sans);
 }
 
+.source-toggle {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--surface-2);
+  border-radius: 8px;
+}
+.source-toggle button {
+  background: transparent;
+  border: 0;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  border-radius: 6px;
+}
+.source-toggle button:hover { color: var(--text); background: var(--surface-3); }
+.source-toggle button.active {
+  background: var(--surface-1);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(0,0,0,0.18);
+}
+
+.form-label {
+  font-size: 11.5px;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 600;
+  padding-top: 9px;
+}
+
+#bank-add-new { white-space: nowrap; padding: 8px 14px; }
+
+.bank-row {
+  background: var(--surface-2);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 6px;
+  display: grid;
+  grid-template-columns: 70px 1fr auto;
+  gap: 10px;
+  align-items: start;
+}
+.bank-row .type-pill {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  align-self: start;
+  text-align: center;
+}
+.bank-row .body .prompt { font-size: 13px; color: var(--text); }
+.bank-row .body .meta {
+  font-size: 11.5px;
+  color: var(--text-faint);
+  margin-top: 3px;
+  font-family: var(--mono);
+}
+.bank-row .body .answers {
+  font-size: 11.5px;
+  color: var(--text-dim);
+  margin-top: 4px;
+  font-style: italic;
+}
+.bank-row .actions {
+  display: flex; gap: 4px;
+  align-items: start;
+}
+.bank-row .delete-btn {
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 16px;
+  padding: 0 8px;
+  border-radius: 5px;
+}
+.bank-row .delete-btn:hover { color: var(--red); background: var(--surface-3); }
+
 .lb-tabs {
   display: flex;
   gap: 2px;

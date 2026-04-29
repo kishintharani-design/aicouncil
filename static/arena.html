@@ -43,6 +43,15 @@
             </select>
           </div>
           <div class="control-row">
+            <label>Source</label>
+            <div class="source-toggle" id="source-toggle">
+              <button class="active" data-src="builtin">Built-in</button>
+              <button data-src="mix">Mix</button>
+              <button data-src="user">My bank</button>
+            </div>
+            <button class="ghost" id="open-bank-btn" style="margin-left:auto;font-size:12.5px;">＋ Manage bank <span id="bank-count" style="color:var(--text-faint);"></span></button>
+          </div>
+          <div class="control-row">
             <label>Competitors</label>
             <div class="brain-strip" id="arena-brain-strip"></div>
           </div>
@@ -60,6 +69,98 @@
         <div class="responses" id="arena-responses"></div>
         <div id="round-result" hidden class="round-result"></div>
       </section>
+
+      <!-- Bank management modal -->
+      <div class="modal" id="bank-modal" hidden>
+        <div class="modal-backdrop" data-close></div>
+        <div class="modal-panel" style="width:min(100%, 720px); max-height:90vh;">
+          <div class="modal-head">
+            <h3>My challenge bank</h3>
+            <button class="ghost icon-btn" data-close>×</button>
+          </div>
+          <div class="modal-body" id="bank-body">
+            <p class="lede" style="margin:0 0 8px;color:var(--text-dim);font-size:13px;">
+              Your saved challenges. Drawn randomly when source is "Mix" or "My bank". Pro feature.
+            </p>
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
+              <button class="primary" id="bank-add-new">＋ Add challenge</button>
+              <span class="spacer"></span>
+              <select id="bank-filter" style="background:var(--surface-2);">
+                <option value="">All types</option>
+                <option value="riddle">Riddle</option>
+                <option value="trivia">Trivia</option>
+                <option value="speed_math">Speed Math</option>
+              </select>
+            </div>
+
+            <!-- The form (toggled visible when adding/editing) -->
+            <div id="bank-form" hidden style="background:var(--surface-2); padding:14px; border-radius:10px; margin-bottom:14px;">
+              <div style="display:grid;grid-template-columns:130px 1fr;gap:10px;align-items:start;">
+                <label class="form-label">Type</label>
+                <select id="bank-type">
+                  <option value="riddle">Riddle</option>
+                  <option value="trivia">Trivia</option>
+                  <option value="speed_math">Speed Math</option>
+                </select>
+
+                <label class="form-label">Difficulty</label>
+                <select id="bank-difficulty">
+                  <option value="easy">Easy</option>
+                  <option value="medium" selected>Medium</option>
+                  <option value="hard">Hard</option>
+                </select>
+
+                <label class="form-label">Prompt</label>
+                <textarea id="bank-prompt" rows="3" placeholder="The question or riddle the AIs will see…"></textarea>
+
+                <label class="form-label">Accepted answers <span style="color:var(--text-faint);font-weight:400;font-size:11px;">(one per line)</span></label>
+                <textarea id="bank-answers" rows="3" placeholder="map&#10;a map&#10;the map"></textarea>
+
+                <div class="row-full" style="grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end;margin-top:6px;">
+                  <button id="bank-cancel">Cancel</button>
+                  <button class="primary" id="bank-save">Save challenge</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="bank-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Custom one-shot modal -->
+      <div class="modal" id="custom-modal" hidden>
+        <div class="modal-backdrop" data-close></div>
+        <div class="modal-panel" style="width:min(100%, 600px);">
+          <div class="modal-head">
+            <h3>Custom one-shot challenge</h3>
+            <button class="ghost icon-btn" data-close>×</button>
+          </div>
+          <div class="modal-body">
+            <p class="lede" style="margin:0 0 12px;color:var(--text-dim);font-size:13px;">
+              Type your own challenge — the brains race once. Not saved. (To save and reuse, use "+ Manage bank" instead.)
+            </p>
+            <div style="display:grid;grid-template-columns:130px 1fr;gap:10px;align-items:start;">
+              <label class="form-label">Scoring as</label>
+              <select id="custom-type">
+                <option value="riddle">Riddle (text match)</option>
+                <option value="trivia">Trivia (text match)</option>
+                <option value="speed_math">Speed Math (number match)</option>
+              </select>
+
+              <label class="form-label">Prompt</label>
+              <textarea id="custom-prompt" rows="3" placeholder="Your question or riddle…"></textarea>
+
+              <label class="form-label">Accepted answers <span style="color:var(--text-faint);font-weight:400;font-size:11px;">(one per line)</span></label>
+              <textarea id="custom-answers" rows="3" placeholder="canonical answer&#10;alternative phrasing"></textarea>
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button data-close>Cancel</button>
+            <button class="primary" id="custom-run">Run round →</button>
+          </div>
+        </div>
+      </div>
 
       <!-- Leaderboard -->
       <section>
