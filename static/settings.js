@@ -633,6 +633,13 @@ function renderLicense() {
     return;
   }
 
+  // Hide the Buy button if user is already Pro
+  const buyLink = $("#license-buy-link");
+  if (buyLink) {
+    buyLink.hidden = (status.tier === "pro" || status.dev_bypass);
+    if (status.buy_url) buyLink.href = status.buy_url;
+  }
+
   if (status.tier === "pro") {
     const ageStr = status.validated_age_days != null
       ? `validated ${status.validated_age_days}d ago`

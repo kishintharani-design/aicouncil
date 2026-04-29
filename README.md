@@ -127,13 +127,16 @@ This product was designed in part by polling Claude, ChatGPT, DeepSeek, Perplexi
 multi-modal upload, sessions, search, profiles, the honesty directive,
 and all 12 built-in roles + 9 built-in templates.
 
-**Pro ($20 lifetime, via Lemon Squeezy)** unlocks:
-- **Custom roles** — define your own agent roles (e.g. "Pessimistic Lawyer", "VC Partner")
-- **Custom templates** — save and share your own prompt templates
+**Pro ($20 lifetime, via Gumroad)** unlocks:
+- **Custom agent roles** — define your own (e.g. "Pessimistic Lawyer", "VC Partner")
+- **Custom prompt templates** — save your own
+- **AI Arena** — head-to-head games (Riddles, Trivia, Speed Math) with persistent leaderboard
 - (planned) Cloud sync between devices
 - Priority email support
 
-The license check hits Lemon Squeezy's `/v1/licenses/validate` endpoint and
+**[Buy Pro — $20 →](https://kishin1.gumroad.com/l/zqfoj)**
+
+The license check hits Gumroad's `/v2/licenses/verify` endpoint and
 caches the result locally for 7 days. Settings → License lets you
 activate, deactivate, or re-validate.
 
@@ -148,10 +151,13 @@ AICOUNCIL_LICENSE_BYPASS=true python -m aicouncil
 
 ### Setting up your storefront (if forking)
 
-1. Create a Lemon Squeezy store and a "License" product
-2. Note your store ID — set `AICOUNCIL_STORE_ID` env var so only keys from
-   your store validate (without it, any LS key from any store activates Pro)
-3. Customers buy → receive license key by email → paste into Settings → License
+1. Create a Gumroad account and a "License" product priced at $20
+2. After publishing, note the product permalink (the slug after `/l/` in the
+   buy URL — e.g. `zqfoj` in `kishin1.gumroad.com/l/zqfoj`)
+3. Set the `GUMROAD_PRODUCT_ID` env var to that permalink, and
+   `GUMROAD_BUY_URL` to the full buy URL
+4. Customers buy → Gumroad emails the auto-generated license key →
+   they paste into Settings → License
 
 ## License (the legal one)
 
